@@ -1,0 +1,27 @@
+source_table: cases
+target_table: cases
+grain: One row per case.
+
+columns:
+  - source: case_id
+    target: case_id
+    type: integer
+    transform: none
+
+  - source: client_id
+    target: client_id
+    type: integer
+    transform: none
+    reject_if: client_id does not resolve to an accepted or duplicate
+      client in the clients target (i.e. the client_id never existed in
+      the source at all)
+    reject_reason: orphan client reference
+
+  - source: opened_date
+    target: opened_date
+    type: date
+    transform: none
+
+dispositions:
+  accepted: client_id resolves to a real client
+  rejected: client_id does not exist anywhere in the source clients table

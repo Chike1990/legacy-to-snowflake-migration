@@ -1,0 +1,54 @@
+source_table: clients
+target_table: clients
+grain: One row per canonical client. Duplicates are merged, not copied.
+
+match_rule:
+  description: >
+    Two source rows are the same person if their normalized full_name
+    (trimmed, internal whitespace collapsed, upper-cased) and
+    date_of_birth match exactly. Deterministic, not probabilistic.
+  keys: [normalized_full_name, date_of_birth]
+  canonical_choice: lowest client_id in the matching group
+
+columns:
+  - source: client_id
+    target: client_id
+    type: integer
+    transform: none
+    reject_if: client_id is null
+    reject_reason: missing client_id
+
+  - source: full_name
+    target: full_name
+    type: varchar
+    transform: trim, collapse internal whitespace
+
+  - source: date_of_birth
+    target: date_of_birth
+    type: date
+    transform: none
+
+  - source: region
+    target: region
+    type: varchar
+    transform: normalize via region_lookup (see below); unmapped values pass
+      through unchanged and are flagged in the profile, not rejected —
+      region is not part of any reconciliation total
+
+# Known free-text variants observed in reports/profile_clients.md,
+# mapped to the canonical region name. This is institutional knowledge
+# (what the legacy system's users actually typed), not inferred.
+region_lookup:
+  Northland: [Northland, NORTHLAND, Nthld]
+  Auckland: [Auckland, AUCKLAND, AKL, " auckland "]
+  Waikato: [Waikato, WAIKATO, Wko]
+  Bay of Plenty: [Bay of Plenty, BAY OF PLENTY, BOP]
+  Wellington: [Wellington, WELLINGTON, Wgtn]
+  Canterbury: [Canterbury, CANTERBURY, Cant]
+  Otago: [Otago, OTAGO, Otgo]
+  Southland: [Southland, SOUTHLAND, Sthld]
+
+dispositions:
+  accepted: canonical row, passes every rule
+  duplicate: matched an already-accepted row via match_rule; not canonical
+  rejected: missing client_id
