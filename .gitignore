@@ -11,6 +11,9 @@ docker/pgdata/
 # Generated/derived data — reproducible from generate_legacy_data.py + a fixed seed
 seed/output/
 
+# Local DuckDB warehouse files
+warehouse/
+
 # Personal build log and interview prep — not part of the public portfolio
 docs/BUILD_AND_LEARN.md
 docs/INTERVIEW_PREP.md
