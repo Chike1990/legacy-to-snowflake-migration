@@ -153,8 +153,8 @@ def main() -> None:
     assert delta_sum == 74000, delta_sum
 
     print("All fixture arithmetic checks passed.")
-    print(f"  Client dispositions   : 3 accepted, 1 duplicate (client 2 -> canonical 1), 1 rejected (missing id)")
-    print(f"  Case dispositions     : case 103 rejected (orphan client 999)")
+    print("  Client dispositions   : 3 accepted, 1 duplicate (client 2 -> canonical 1), 1 rejected (missing id)")
+    print("  Case dispositions     : case 103 rejected (orphan client 999)")
     print(f"  Payment dispositions  : {counts}")
     print(f"  Target payment state  : {current}")
     print(f"  Target total (cents)  : {target_total} (${target_total/100:.2f})")
