@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+profiles.yml
+
+# Local Postgres data volume
+docker/pgdata/
+
+# Personal build log and interview prep — not part of the public portfolio
+docs/BUILD_AND_LEARN.md
+docs/INTERVIEW_PREP.md
