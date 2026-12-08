@@ -1,0 +1,63 @@
+source_table: payments
+target_table: payments
+grain: One row per payment_id in the target — the current accepted
+  revision. Every raw row, across every revision and batch, still gets a
+  disposition; only the current one is "visible" in the target's main
+  view, the rest are retained in an append-only history.
+
+columns:
+  - source: payment_id
+    target: payment_id
+    type: integer
+    transform: none
+
+  - source: revision_number
+    target: revision_number
+    type: integer
+    transform: none
+
+  - source: case_id
+    target: case_id
+    type: integer
+    transform: none
+    reject_if: case_id is null
+    reject_reason: missing case_id
+    reject_if_also: case_id does not resolve to an accepted case
+    reject_reason_also: orphan case reference
+
+  - source: amount_cents
+    target: amount_cents
+    type: bigint
+    transform: none — already integer cents in the source, never cast
+      through a float
+    reject_if: amount_cents <= 0
+    reject_reason: negative amount
+
+  - source: payment_date
+    target: payment_date
+    type: date
+    transform: parse against three known formats in order — YYYY-MM-DD,
+      DD/MM/YYYY, MM-DD-YYYY — first one that parses wins
+    reject_if: none of the three formats parse
+    reject_reason: unparseable date
+
+revision_rule:
+  description: >
+    The first time a payment_id is seen (any revision) and it passes
+    every rule above, it is accepted and becomes current. A later
+    revision with a HIGHER revision_number than the current one is
+    accepted and supersedes it. A later revision with a LOWER OR EQUAL
+    revision_number than the current one is stale: recorded, never
+    applied. Processing order is batch order (B1, then B2, then B3),
+    not any other timestamp.
+  exact_duplicate_rule: >
+    A row with the same (payment_id, revision_number, case_id,
+    amount_cents, payment_date) as an already-accepted row is a
+    duplicate, not a new acceptance.
+
+dispositions:
+  accepted: new payment_id, or a revision strictly newer than current
+  duplicate: exact repeat of an already-accepted row
+  stale: a revision older than or equal to what's already current
+  rejected: missing case_id, orphan case_id, negative amount, or
+    unparseable date — checked in that order
