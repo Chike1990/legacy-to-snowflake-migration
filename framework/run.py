@@ -58,11 +58,26 @@ def extract_batch(source: str, batch: str) -> pd.DataFrame:
 
 
 def run_statements(conn, sql_path: Path, params: dict) -> None:
+    # batch_id is substituted as a literal, not bound as a SQLAlchemy
+    # parameter: under SQLAlchemy 1.4 (what Airflow's own dependency
+    # constraints pin it to — Airflow 2.9 doesn't support SQLAlchemy 2.x),
+    # duckdb_engine double-binds even a single `:batch_id` occurrence
+    # against its one placeholder, raising a count-mismatch error. This is
+    # a real duckdb_engine/SQLAlchemy-version incompatibility, not
+    # something fixable by how the params dict is shaped. Substitution is
+    # safe here because batch_id is constrained to a fixed small set by
+    # argparse (choices=["B1", "B2", "B3"]) before it ever reaches this
+    # function — never arbitrary user input — and the assert below
+    # enforces that even if this function is ever called another way.
     sql = sql_path.read_text()
+    batch_id = params.get("batch_id")
+    if batch_id is not None:
+        assert batch_id in ("B1", "B2", "B3"), f"unexpected batch_id: {batch_id!r}"
+        sql = sql.replace(":batch_id", f"'{batch_id}'")
     for stmt in sql.split(";"):
         stmt = stmt.strip()
         if stmt:
-            conn.execute(text(stmt), params)
+            conn.execute(text(stmt))
 
 
 def load_full_table(conn, table: str, df: pd.DataFrame) -> None:

@@ -1,0 +1,13 @@
+pandas
+Faker
+SQLAlchemy
+psycopg2-binary
+PyYAML
+Jinja2
+pytest
+ruff
+duckdb
+duckdb-engine
+snowflake-connector-python
+snowflake-sqlalchemy
+pyarrow

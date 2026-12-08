@@ -17,23 +17,23 @@ Row count: **318**
 | `Wgtn` | 21 |
 | `OTAGO` | 20 |
 | `BOP` | 19 |
-| ` auckland ` | 16 |
-| `Southland` | 16 |
 | `SOUTHLAND` | 16 |
+| `Southland` | 16 |
+| ` auckland ` | 16 |
 | `Bay of Plenty` | 15 |
-| `Wko` | 14 |
 | `WAIKATO` | 14 |
-| `CANTERBURY` | 13 |
+| `Wko` | 14 |
 | `Otgo` | 13 |
+| `CANTERBURY` | 13 |
 | `Auckland` | 12 |
 | `Northland` | 12 |
-| `AUCKLAND` | 11 |
 | `WELLINGTON` | 11 |
 | `BAY OF PLENTY` | 11 |
+| `AUCKLAND` | 11 |
 | `Canterbury` | 10 |
 | `Nthld` | 10 |
-| `Otago` | 9 |
 | `Sthld` | 9 |
+| `Otago` | 9 |
 | `AKL` | 7 |
 | `Waikato` | 7 |
 | `Cant` | 6 |
