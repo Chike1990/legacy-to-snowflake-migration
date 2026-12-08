@@ -12,13 +12,18 @@ Run:
 """
 import argparse
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-from framework.common import DDL_STATEMENTS, ensure_schema, get_engine, next_run_id, parse_date
+from framework.common import (
+    ensure_schema,
+    get_engine,
+    next_run_id,
+    parse_date,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 GENERATED_DIR = ROOT / "generated"
@@ -108,37 +113,70 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--table", choices=["clients", "cases"])
     group.add_argument("--batch", choices=["B1", "B2", "B3"])
+    parser.add_argument(
+        "--inject-failure", action="store_true",
+        help="Test-only: raise an error after loading LANDING but before the transform commits, "
+             "to prove a failure leaves TARGET untouched and is recorded in audit.run_log.",
+    )
     args = parser.parse_args()
 
     engine = get_engine(args.target)
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     source_table = args.table or "payments"
     batch_id = args.batch
 
-    with engine.begin() as conn:
-        ensure_schema(conn)
-        if args.table:
-            result = run_table(conn, args.table, args.source)
-        else:
-            result = run_batch(conn, args.batch, args.source)
+    try:
+        with engine.begin() as conn:
+            ensure_schema(conn)
+            if args.table:
+                result = run_table(conn, args.table, args.source)
+            else:
+                result = run_batch(conn, args.batch, args.source)
 
-        counts = result["counts"]
-        run_id = next_run_id(conn)
-        conn.execute(
-            text(
-                "insert into audit.run_log (run_id, source_table, batch_id, started_at, ended_at, "
-                "rows_in, rows_accepted, rows_rejected, rows_duplicate, rows_stale, status) "
-                "values (:run_id, :source_table, :batch_id, :started_at, :ended_at, "
-                ":rows_in, :accepted, :rejected, :duplicate, :stale, 'SUCCESS')"
-            ),
-            {
-                "run_id": run_id, "source_table": source_table, "batch_id": batch_id,
-                "started_at": started_at, "ended_at": datetime.now(timezone.utc),
-                "rows_in": result["rows_in"],
-                "accepted": counts.get("accepted", 0), "rejected": counts.get("rejected", 0),
-                "duplicate": counts.get("duplicate", 0), "stale": counts.get("stale", 0),
-            },
-        )
+            if args.inject_failure:
+                raise RuntimeError("injected failure (--inject-failure) for testing rollback")
+
+            counts = result["counts"]
+            run_id = next_run_id(conn)
+            conn.execute(
+                text(
+                    "insert into audit.run_log (run_id, source_table, batch_id, started_at, ended_at, "
+                    "rows_in, rows_accepted, rows_rejected, rows_duplicate, rows_stale, status) "
+                    "values (:run_id, :source_table, :batch_id, :started_at, :ended_at, "
+                    ":rows_in, :accepted, :rejected, :duplicate, :stale, 'SUCCESS')"
+                ),
+                {
+                    "run_id": run_id, "source_table": source_table, "batch_id": batch_id,
+                    "started_at": started_at, "ended_at": datetime.now(UTC),
+                    "rows_in": result["rows_in"],
+                    "accepted": counts.get("accepted", 0), "rejected": counts.get("rejected", 0),
+                    "duplicate": counts.get("duplicate", 0), "stale": counts.get("stale", 0),
+                },
+            )
+    except Exception as exc:  # noqa: BLE001 — deliberately broad: any failure here must roll back and be logged
+        # Everything inside the transaction above (LANDING changes, the
+        # transform, TARGET changes) has already been rolled back by this
+        # point — `with engine.begin()` rolls back automatically on an
+        # exception. Record the failure itself in a brand-new transaction,
+        # so there's always a findable audit trail entry for a failed run,
+        # not just silence.
+        with engine.begin() as conn:
+            ensure_schema(conn)
+            run_id = next_run_id(conn)
+            conn.execute(
+                text(
+                    "insert into audit.run_log (run_id, source_table, batch_id, started_at, ended_at, "
+                    "rows_in, rows_accepted, rows_rejected, rows_duplicate, rows_stale, status) "
+                    "values (:run_id, :source_table, :batch_id, :started_at, :ended_at, "
+                    "0, 0, 0, 0, 0, 'FAILED')"
+                ),
+                {
+                    "run_id": run_id, "source_table": source_table, "batch_id": batch_id,
+                    "started_at": started_at, "ended_at": datetime.now(UTC),
+                },
+            )
+        print(f"Run FAILED ({exc}) — rolled back, recorded in audit.run_log as FAILED")
+        raise SystemExit(1)
 
     label = f"table={args.table}" if args.table else f"batch={args.batch}"
     print(f"Run complete ({label}, source={args.source}, target={args.target})")

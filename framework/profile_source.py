@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORTS_DIR = ROOT / "reports"
@@ -69,7 +69,6 @@ def profile_table(engine, table: str) -> str:
         for pattern, count in pattern_counts.items():
             lines.append(f"| {pattern} | {count} |")
 
-        top_regions = None  # not applicable here
         lines += ["", "## amount_cents sanity", "",
                    f"- Negative values: {(df['amount_cents'] < 0).sum()}",
                    f"- Zero values: {(df['amount_cents'] == 0).sum()}"]
