@@ -8,6 +8,9 @@ profiles.yml
 # Local Postgres data volume
 docker/pgdata/
 
+# Generated/derived data — reproducible from generate_legacy_data.py + a fixed seed
+seed/output/
+
 # Personal build log and interview prep — not part of the public portfolio
 docs/BUILD_AND_LEARN.md
 docs/INTERVIEW_PREP.md
