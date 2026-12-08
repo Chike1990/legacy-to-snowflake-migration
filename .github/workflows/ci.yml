@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: legacy_admin
+          POSTGRES_PASSWORD: legacy_local_dev_only
+          POSTGRES_DB: legacy_case_management
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      LEGACY_PG_HOST: localhost
+      LEGACY_PG_PORT: 5433
+      LEGACY_PG_USER: legacy_admin
+      LEGACY_PG_PASSWORD: legacy_local_dev_only
+      LEGACY_PG_DB: legacy_case_management
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install pandas Faker SQLAlchemy psycopg2-binary PyYAML Jinja2 pytest ruff \
+                      duckdb duckdb-engine snowflake-connector-python snowflake-sqlalchemy pyarrow
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check generated SQL is up to date with mappings/templates
+        run: |
+          python framework/generate.py
+          git diff --exit-code generated/ || (
+            echo "::error::generated/*.sql is out of date — run 'python framework/generate.py' and commit the result."
+            exit 1
+          )
+
+      - name: Seed the legacy Postgres source
+        run: |
+          python seed/generate_legacy_data.py
+          python seed/load_into_postgres.py
+
+      - name: Run the fixture pipeline (hand-verified correctness check)
+        run: |
+          python -m framework.run --source fixture --target fixture --table clients
+          python -m framework.run --source fixture --target fixture --table cases
+          python -m framework.run --source fixture --target fixture --batch B1
+          python -m framework.run --source fixture --target fixture --batch B2
+          python -m framework.run --source fixture --target fixture --batch B3
+          python scripts/verify_fixture_pipeline.py
+
+      - name: Run the full pipeline against real Postgres data
+        run: |
+          python -m framework.run --source postgres --target dev --table clients
+          python -m framework.run --source postgres --target dev --table cases
+          python -m framework.run --source postgres --target dev --batch B1
+          python -m framework.run --source postgres --target dev --batch B2
+          python -m framework.run --source postgres --target dev --batch B3
+
+      - name: Reconcile both targets
+        run: |
+          python -m framework.reconcile --target fixture
+          python -m framework.reconcile --target dev
+
+      - name: Run pytest
+        run: python -m pytest tests/ -v
