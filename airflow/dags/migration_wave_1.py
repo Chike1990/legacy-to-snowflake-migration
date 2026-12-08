@@ -6,9 +6,10 @@ check in docs/reconciliation_contract.md passes.
 """
 from datetime import datetime
 
-from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
+
+from airflow import DAG
 
 PROJECT_DIR = "/opt/airflow/project"
 SOURCE = "postgres"
