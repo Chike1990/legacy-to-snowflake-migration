@@ -14,5 +14,29 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  airflow:
+    build:
+      context: ..
+      dockerfile: airflow/Dockerfile
+    container_name: migration_airflow
+    restart: unless-stopped
+    depends_on:
+      - legacy-postgres
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/project/airflow/dags
+      LEGACY_PG_HOST: legacy-postgres
+      LEGACY_PG_PORT: "5432"
+      LEGACY_PG_USER: legacy_admin
+      LEGACY_PG_PASSWORD: legacy_local_dev_only
+      LEGACY_PG_DB: legacy_case_management
+      PYTHONPATH: /opt/airflow/project
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../:/opt/airflow/project
+    command: standalone
+
 volumes:
   pgdata:
